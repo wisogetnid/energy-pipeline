@@ -9,6 +9,7 @@ from pipeline.ui.base_ui import BaseUI
 from pipeline.data_retrieval import GlowmarktClient, get_historical_readings
 from pipeline.data_retrieval.n3rgy_csv_client import N3rgyCSVClient
 from pipeline.data_retrieval.latest_date_service import get_latest_available_date
+from pipeline.data_retrieval.reading_completeness import find_missing_reading_ranges
 
 
 class DataRetrievalUI(BaseUI):
@@ -491,6 +492,7 @@ class DataRetrievalUI(BaseUI):
 
         downloaded_filepaths = []
         failed_resources = []
+        incomplete_fetch_warnings = []
 
         original_fetch_start = self.start_date
         original_fetch_end = self.end_date
@@ -530,6 +532,9 @@ class DataRetrievalUI(BaseUI):
 
                         print(f"\nFetching month: {self.date_range}")
                         readings = self.retrieve_data(skip_if_exists=False)
+                        incomplete_fetch_warnings.extend(
+                            self._report_missing_readings(readings or [])
+                        )
                         if readings:
                             filepath = self.save_data(readings)
                             if filepath:
@@ -540,6 +545,9 @@ class DataRetrievalUI(BaseUI):
                             )
                 else:
                     readings = self.retrieve_data()
+                    incomplete_fetch_warnings.extend(
+                        self._report_missing_readings(readings or [])
+                    )
                     if readings:
                         self.display_readings(readings)
                         filepath = self.save_data(readings)
@@ -571,7 +579,32 @@ class DataRetrievalUI(BaseUI):
             for name in failed_resources:
                 print(f"- {name}")
 
+        if incomplete_fetch_warnings:
+            print("\nWARNING: Some fetched data is incomplete:")
+            for warning in incomplete_fetch_warnings:
+                print(f"- {warning}")
+            print("Remove the affected files and fetch again to fill the gaps.")
+
         return downloaded_filepaths
+
+    def _report_missing_readings(self, readings):
+        if self.client_type != "glowmarkt":
+            return []
+
+        missing_ranges = find_missing_reading_ranges(
+            readings, self.start_date, self.end_date, period=self.period
+        )
+
+        warnings = [
+            f"{self.selected_resource_name}: no readings from "
+            f"{gap_start:%Y-%m-%d %H:%M} to {gap_end:%Y-%m-%d %H:%M} UTC"
+            for gap_start, gap_end in missing_ranges
+        ]
+
+        for warning in warnings:
+            print(f"WARNING: {warning}")
+
+        return warnings
 
     def fetch_and_combine_resources(self):
         self.print_header("Combine Resources")
