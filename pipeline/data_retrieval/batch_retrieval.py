@@ -42,7 +42,7 @@ class BatchRetriever:
             start_date, end_date, batch_days
         )
 
-        all_readings = []
+        readings_by_timestamp = {}
         batch_count = len(date_ranges)
 
         for i, (batch_start, batch_end) in enumerate(date_ranges):
@@ -63,16 +63,22 @@ class BatchRetriever:
                 readings = batch_data.get("data", batch_data.get("readings", []))
                 logger.info(f"Received {len(readings)} readings in batch {i+1}")
 
-                all_readings.extend(readings)
+                for reading in readings:
+                    readings_by_timestamp.setdefault(reading[0], reading)
 
             except Exception as e:
                 logger.error(f"Error fetching batch {i+1}: {str(e)}")
 
-        logger.info(f"Retrieved a total of {len(all_readings)} readings")
+        unique_readings_sorted_by_timestamp = [
+            readings_by_timestamp[timestamp]
+            for timestamp in sorted(readings_by_timestamp)
+        ]
 
-        all_readings.sort(key=lambda x: x[0])
+        logger.info(
+            f"Retrieved a total of {len(unique_readings_sorted_by_timestamp)} readings"
+        )
 
-        return all_readings
+        return unique_readings_sorted_by_timestamp
 
     def _calculate_batch_date_ranges(
         self, start_date: datetime, end_date: datetime, batch_days: int
